@@ -1484,16 +1484,11 @@ internal static class Common
 
     internal static void HideMouseCursor(bool byHideMouseMessage)
     {
-        Common.LastPos = new Point(
-            MachineStuff.PrimaryScreenBounds.Left + ((MachineStuff.PrimaryScreenBounds.Right - MachineStuff.PrimaryScreenBounds.Left) / 2),
-            Setting.Values.HideMouse ? 4 : MachineStuff.PrimaryScreenBounds.Top + ((MachineStuff.PrimaryScreenBounds.Bottom - MachineStuff.PrimaryScreenBounds.Top) / 2));
-
-        if ((MachineStuff.desMachineID != MachineID && MachineStuff.desMachineID != ID.ALL) || byHideMouseMessage)
-        {
-            _ = NativeMethods.SetCursorPos(Common.LastPos.X, Common.LastPos.Y);
-            _ = NativeMethods.GetCursorPos(ref Common.lastPos);
-            Logger.LogDebug($"+++++ HideMouseCursor, byHideMouseMessage = {byHideMouseMessage}");
-        }
+        // Keep the cursor at the edge where it crossed to the other machine.
+        // Repositioning it to the primary-screen center/top creates the visible
+        // jump and can also disturb fullscreen applications.
+        _ = NativeMethods.GetCursorPos(ref Common.lastPos);
+        Logger.LogDebug($"+++++ HideMouseCursor, byHideMouseMessage = {byHideMouseMessage}, position = {Common.lastPos}");
 
         CustomCursor.ShowFakeMouseCursor(int.MinValue, int.MinValue);
     }
