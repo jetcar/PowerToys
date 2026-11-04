@@ -157,6 +157,7 @@ namespace MouseWithoutBorders.Class
 
         internal const int CONNECT_TIMEOUT = 60000;
         private static readonly ConcurrentDictionary<string, int> FailedAttempt = new();
+        private static readonly LastSuccessfulAddressCache LastSuccessfulAddresses = new();
 
         internal List<TcpSk> TcpSockets
         {
@@ -879,6 +880,7 @@ namespace MouseWithoutBorders.Class
 
                 IPHostEntry host;
                 bool useName2IP = false;
+                bool useCachedAddress = false;
                 List<IPAddress> validAddresses = new();
                 List<IPAddress> validatedAddresses = new();
                 string validAddressesSt = string.Empty;
@@ -932,13 +934,28 @@ namespace MouseWithoutBorders.Class
                     }
                 }
 
+                if (LastSuccessfulAddresses.TryGet(machineName, out IPAddress cachedAddress))
+                {
+                    useCachedAddress = true;
+                    validAddresses.Add(cachedAddress);
+                    validatedAddresses.Add(cachedAddress);
+                    validAddressesSt += "[" + cachedAddress.ToString() + "]";
+                    Logger.LogDebug($"Using last successful IP address for {machineName}: {cachedAddress}");
+                }
+
                 try
                 {
-                    host = Dns.GetHostEntry(machineName);
+                    host = useCachedAddress ? null : Dns.GetHostEntry(machineName);
                 }
                 catch (SocketException e)
                 {
                     host = null;
+
+                    if (useCachedAddress)
+                    {
+                        LastSuccessfulAddresses.Forget(machineName);
+                        useCachedAddress = false;
+                    }
 
                     UpdateTcpSockets(dummyTcp, SocketStatus.Timeout);
 
@@ -1189,16 +1206,21 @@ namespace MouseWithoutBorders.Class
                     while (true);
 
                     Logger.LogDebug($"=====> Connected: {tcpClient.Client.LocalEndPoint} => {machineName}: {ip}");
+                    LastSuccessfulAddresses.Remember(machineName, ip);
 
                     // Sending/Receiving packages
                     MainTCPRoutine(tcp, machineName, true);
+                    LastSuccessfulAddresses.Forget(machineName);
                 }
                 catch (ObjectDisposedException e)
                 {
+                    LastSuccessfulAddresses.Forget(machineName);
                     Logger.Log($"{nameof(StartNewTcpClientThread)}: The socket could have been closed/disposed due to machine switch: {e.Message}");
                 }
                 catch (SocketException e)
                 {
+                    LastSuccessfulAddresses.Forget(machineName);
+
                     // DHCP error, etc.
                     string localIP = tcpClient?.Client?.LocalEndPoint?.ToString();
 
@@ -1213,6 +1235,7 @@ namespace MouseWithoutBorders.Class
                 }
                 catch (Exception e)
                 {
+                    LastSuccessfulAddresses.Forget(machineName);
                     Logger.Log(e);
                 }
             }
