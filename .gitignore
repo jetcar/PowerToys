@@ -1,0 +1,8 @@
+artifacts/
+graphify-out/
+**/bin/
+**/obj/
+src/MouseWithoutBorders/Standalone/
+*.user
+*.suo
+.vs/

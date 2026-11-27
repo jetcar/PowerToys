@@ -1,0 +1,20 @@
+<Project Sdk="WixToolset.Sdk/5.0.2">
+  <PropertyGroup>
+    <OutputType>Package</OutputType>
+    <Platform>x64</Platform>
+    <OutputName>MouseWithoutBordersSetup-0.0.27-standalone</OutputName>
+    <OutputPath>$(MSBuildThisFileDirectory)..\..\artifacts\installer\</OutputPath>
+    <DefineConstants>SourceDir=$(MSBuildThisFileDirectory)..\..\artifacts\app</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="WixToolset.Firewall.wixext" Version="5.0.2" />
+  </ItemGroup>
+  <Target Name="ValidateMouseWithoutBordersPayload" BeforeTargets="CoreCompile">
+    <Error Condition="!Exists('$(MSBuildThisFileDirectory)..\..\artifacts\app\PowerToys.MouseWithoutBorders.exe')"
+           Text="Build the standalone payload before the installer." />
+    <Error Condition="!Exists('$(MSBuildThisFileDirectory)..\..\artifacts\app\PowerToys.MouseWithoutBordersHelper.exe')"
+           Text="The standalone helper is missing from the installer payload." />
+    <Error Condition="!Exists('$(MSBuildThisFileDirectory)..\..\artifacts\app\PowerToys.MouseWithoutBordersService.exe')"
+           Text="The standalone service is missing from the installer payload." />
+  </Target>
+</Project>

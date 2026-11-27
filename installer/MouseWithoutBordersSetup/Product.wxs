@@ -1,0 +1,102 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:firewall="http://wixtoolset.org/schemas/v4/wxs/firewall">
+  <Package
+    Name="Mouse Without Borders"
+    Manufacturer="Microsoft Corporation"
+    Version="0.0.27"
+    UpgradeCode="B6E9F1B1-9F3B-4F56-9D20-7F7A2E9E2F02"
+    Scope="perMachine">
+
+    <MajorUpgrade Schedule="afterInstallExecute" DowngradeErrorMessage="A newer version of Mouse Without Borders is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <CustomAction Id="StopMouseWithoutBorders"
+                  Directory="SystemFolder"
+                  ExeCommand="&quot;[SystemFolder]taskkill.exe&quot; /F /IM PowerToys.MouseWithoutBorders.exe /T"
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="ignore" />
+
+    <CustomAction Id="LaunchMouseWithoutBorders"
+                  Directory="INSTALLFOLDER"
+              ExeCommand="&quot;[INSTALLFOLDER]PowerToys.MouseWithoutBorders.exe&quot; UseService"
+                  Execute="immediate"
+                  Return="ignore" />
+    <CustomAction Id="StopMouseWithoutBordersHelper"
+                  Directory="SystemFolder"
+                  ExeCommand="&quot;[SystemFolder]taskkill.exe&quot; /F /IM PowerToys.MouseWithoutBordersHelper.exe /T"
+                  Execute="deferred"
+                  Impersonate="no"
+                  Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="StopMouseWithoutBorders" After="InstallInitialize" Condition="Installed OR WIX_UPGRADE_DETECTED" />
+      <Custom Action="StopMouseWithoutBordersHelper" After="StopMouseWithoutBorders" Condition="Installed OR WIX_UPGRADE_DETECTED" />
+      <Custom Action="LaunchMouseWithoutBorders" After="InstallFinalize" Condition="NOT REMOVE~=&quot;ALL&quot;" />
+    </InstallExecuteSequence>
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Mouse Without Borders" />
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="MwbStartMenuFolder" Name="Mouse Without Borders" />
+    </StandardDirectory>
+
+      <Feature Id="MainFeature" Title="Mouse Without Borders" Level="1">
+        <ComponentGroupRef Id="ApplicationFiles" />
+        <ComponentRef Id="FirewallRules" />
+        <ComponentRef Id="MouseWithoutBordersService" />
+        <ComponentRef Id="StartMenuShortcut" />
+        <ComponentRef Id="AutoStart" />
+      </Feature>
+  </Package>
+
+  <Fragment>
+    <Component Id="StartMenuShortcut" Guid="E9F7B6E2-2C45-4F6B-9D2D-7F0B3A8B14B9" Directory="MwbStartMenuFolder">
+      <Shortcut Id="MouseWithoutBordersStartMenuShortcut"
+                Name="Mouse Without Borders"
+                Target="[INSTALLFOLDER]PowerToys.MouseWithoutBorders.exe"
+                Arguments="UseService"
+                WorkingDirectory="INSTALLFOLDER"
+                Description="Mouse Without Borders" />
+      <RegistryValue Root="HKCU" Key="Software\Microsoft\MouseWithoutBorders" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+      <RemoveFolder Id="RemoveStartMenuFolder" On="uninstall" />
+    </Component>
+    <Component Id="AutoStart" Guid="7A5069D2-8D78-4ED7-8FC8-6BD4DC65712C" Directory="INSTALLFOLDER">
+      <RegistryValue Root="HKLM"
+                      Key="Software\Microsoft\Windows\CurrentVersion\Run"
+                      Name="MouseWithoutBorders"
+                      Type="string"
+                      Value="&quot;[INSTALLFOLDER]PowerToys.MouseWithoutBorders.exe&quot; UseService"
+                      KeyPath="yes" />
+    </Component>
+    <Component Id="FirewallRules" Guid="D0F5E7A6-3E22-4A13-9D77-7C0AC0CC0E32" Directory="INSTALLFOLDER">
+      <firewall:FirewallException Id="MouseWithoutBorders15100" Name="Mouse Without Borders 15100" Port="15100" Protocol="tcp" Profile="private" Scope="localSubnet" />
+      <firewall:FirewallException Id="MouseWithoutBorders15101" Name="Mouse Without Borders 15101" Port="15101" Protocol="tcp" Profile="private" Scope="localSubnet" />
+    </Component>
+    <Component Id="MouseWithoutBordersService" Guid="B2EFBA19-03C0-4E50-BE82-C62E735DC293" Directory="INSTALLFOLDER">
+      <File Id="MouseWithoutBordersServiceExecutable"
+            Source="$(var.SourceDir)\PowerToys.MouseWithoutBordersService.exe"
+            KeyPath="yes" />
+      <ServiceInstall Id="InstallMouseWithoutBordersService"
+                      Name="PowerToys.MWB.Service"
+                      DisplayName="Mouse Without Borders Service"
+                      Description="Runs Mouse Without Borders on Windows sign-in and secure desktops."
+                      Type="ownProcess"
+                      Start="demand"
+                      ErrorControl="normal"
+                      Account="LocalSystem"
+                      Arguments="&quot;[LocalAppDataFolder].&quot;">
+        <PermissionEx Sddl="D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)(A;;CR;;;AU)(A;;CCLCSWRPWPDTLOCRRC;;;PU)(A;;RPWPDTLO;;;AU)S:(AU;FA;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;WD)" />
+      </ServiceInstall>
+      <ServiceControl Id="ControlMouseWithoutBordersService"
+                      Name="PowerToys.MWB.Service"
+                      Stop="both"
+                      Remove="uninstall"
+                      Wait="yes" />
+    </Component>
+    <ComponentGroup Id="ApplicationFiles" Directory="INSTALLFOLDER">
+      <Files Include="$(var.SourceDir)\**\*">
+        <Exclude Files="$(var.SourceDir)\PowerToys.MouseWithoutBordersService.exe" />
+      </Files>
+    </ComponentGroup>
+  </Fragment>
+</Wix>

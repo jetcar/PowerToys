@@ -1,0 +1,60 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <AssemblyName>PowerToys.MouseWithoutBorders</AssemblyName>
+    <RootNamespace>MouseWithoutBorders</RootNamespace>
+    <Version>0.0.27</Version>
+    <FileVersion>0.0.27.0</FileVersion>
+    <AssemblyVersion>0.0.27.0</AssemblyVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationIcon>Logo.ico</ApplicationIcon>
+    <NoWin32Manifest>true</NoWin32Manifest>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableNETAnalyzers>false</EnableNETAnalyzers>
+    <DefineConstants>TRACE;SHOW_ON_WINLOGON;CUSTOMIZE_LOGON_SCREEN</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="Helper\**" />
+    <Compile Remove="Service\**" />
+    <Compile Remove="Telemetry\**" />
+    <Compile Remove="Standalone\**" />
+    <EmbeddedResource Remove="Helper\**" />
+    <EmbeddedResource Remove="Service\**" />
+    <EmbeddedResource Remove="Telemetry\**" />
+    <None Remove="Helper\**" />
+    <None Remove="Service\**" />
+    <None Remove="Telemetry\**" />
+    <Compile Remove="Control\Machine2.Designer.cs" />
+    <Compile Remove="Control\MachineMatrix.Designer.cs" />
+    <Compile Remove="Form\frmLogon.cs" />
+    <Compile Remove="Form\frmLogon.Designer.cs" />
+    <Compile Remove="Form\Settings\SettingsPage.Designer.cs" />
+    <Compile Remove="Form\Settings\SettingsPage1.Designer.cs" />
+    <Compile Remove="Form\Settings\SettingsPage2.Designer.cs" />
+    <Compile Remove="Form\Settings\SettingsPage3.Designer.cs" />
+    <Compile Remove="Form\Settings\SettingsPage4.Designer.cs" />
+    <EmbeddedResource Remove="Control\Machine2.resx" />
+    <EmbeddedResource Remove="Control\MachineMatrix.resx" />
+    <EmbeddedResource Remove="Form\frmLogon.resx" />
+    <EmbeddedResource Remove="Form\Settings\SettingsPage.resx" />
+    <EmbeddedResource Remove="Form\Settings\SettingsPage1.resx" />
+    <EmbeddedResource Remove="Form\Settings\SettingsPage2.resx" />
+    <EmbeddedResource Remove="Form\Settings\SettingsPage3.resx" />
+    <EmbeddedResource Remove="Form\Settings\SettingsPage4.resx" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="MessagePack" Version="3.1.9" />
+    <PackageReference Include="Microsoft.Bcl.AsyncInterfaces" Version="10.0.14" />
+    <PackageReference Include="StreamJsonRpc" Version="2.21.69" />
+    <PackageReference Include="System.IO.Abstractions" Version="22.0.13" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.14" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\StandaloneCompat\StandaloneCompat.csproj" />
+  </ItemGroup>
+</Project>
