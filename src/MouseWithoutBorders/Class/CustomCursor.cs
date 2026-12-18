@@ -124,6 +124,13 @@ namespace MouseWithoutBorders.Class
                 }
             }
 
+            // Mouse packets arrive at a high rate. Do not enqueue a no-op UI callback
+            // for every packet when there is no fake cursor to close.
+            if (Common.MouseCursorForm == null)
+            {
+                return;
+            }
+
             Common.DoSomethingInTheInputCallbackThread(
                 () =>
             {

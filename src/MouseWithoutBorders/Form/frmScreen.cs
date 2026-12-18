@@ -428,7 +428,6 @@ namespace MouseWithoutBorders
                         {
                             if (!Common.AtLeastOneSocketEstablished() || InitAndCleanup.PleaseReopenSocket == 10)
                             {
-                                Thread.Sleep(1000);
                                 if (InitAndCleanup.PleaseReopenSocket > 0)
                                 {
                                     InitAndCleanup.PleaseReopenSocket--;
@@ -457,8 +456,12 @@ namespace MouseWithoutBorders
                         else if (InitAndCleanup.PleaseReopenSocket == InitAndCleanup.REOPEN_WHEN_WSAECONNRESET)
                         {
                             InitAndCleanup.PleaseReopenSocket = 0;
-                            Thread.Sleep(1000);
                             MachineStuff.UpdateClientSockets("REOPEN_WHEN_WSAECONNRESET");
+                        }
+
+                        if (count > 0 && count % InitAndCleanup.AUTO_RECONNECT_INTERVAL_TICKS == 0 && Common.Sk != null)
+                        {
+                            Common.SendHeartBeat();
                         }
 
                         if (InitAndCleanup.ShouldAutoReconnect(

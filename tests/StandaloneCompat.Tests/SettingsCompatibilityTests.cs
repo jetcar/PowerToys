@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using Microsoft.PowerToys.Settings.UI.Library;
+using Microsoft.PowerToys.Settings.UI.Library.Utilities;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace StandaloneCompat.Tests;
@@ -38,5 +39,27 @@ public sealed class SettingsCompatibilityTests
         Assert.AreEqual(
             PowerToys.GPOWrapper.GpoRuleConfigured.NotConfigured,
             PowerToys.GPOWrapper.GPOWrapper.GetConfiguredMwbClipboardSharingEnabledValue());
+    }
+
+    [TestMethod]
+    public void SettingsPathUsesInteractiveUserRootInServiceMode()
+    {
+        string previous = Helper.UserLocalAppDataPath;
+        string? previousEnvironment = Environment.GetEnvironmentVariable("MWB_USER_LOCAL_APP_DATA");
+        string configuredRoot = Path.Combine(Path.GetTempPath(), "mwb-settings-root");
+        try
+        {
+            Helper.UserLocalAppDataPath = configuredRoot;
+            Environment.SetEnvironmentVariable("MWB_USER_LOCAL_APP_DATA", configuredRoot);
+            string path = new SettingsUtils().GetSettingsFilePath("MouseWithoutBorders");
+            Assert.AreEqual(
+                Path.Combine(configuredRoot, "Microsoft", "PowerToys", "MouseWithoutBorders", "settings.json"),
+                path);
+        }
+        finally
+        {
+            Helper.UserLocalAppDataPath = previous;
+            Environment.SetEnvironmentVariable("MWB_USER_LOCAL_APP_DATA", previousEnvironment);
+        }
     }
 }

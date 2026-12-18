@@ -2,7 +2,7 @@
   <PropertyGroup>
     <OutputType>Package</OutputType>
     <Platform>x64</Platform>
-    <OutputName>MouseWithoutBordersSetup-0.0.27-standalone</OutputName>
+    <OutputName>MouseWithoutBordersSetup-0.0.45-standalone</OutputName>
     <OutputPath>$(MSBuildThisFileDirectory)..\..\artifacts\installer\</OutputPath>
     <DefineConstants>SourceDir=$(MSBuildThisFileDirectory)..\..\artifacts\app</DefineConstants>
   </PropertyGroup>

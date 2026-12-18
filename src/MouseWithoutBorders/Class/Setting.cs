@@ -271,6 +271,11 @@ namespace MouseWithoutBorders.Class
             _saveScheduler = saveScheduler ?? TaskScheduler.Default;
         }
 
+        internal void DisposeWatcher()
+        {
+            _watcher?.Dispose();
+        }
+
         internal string Username { get; set; }
 
         internal bool IsMyKeyRandom { get; set; }
@@ -1391,6 +1396,13 @@ namespace MouseWithoutBorders.Class
     public static class Setting
     {
         internal static Settings Values = new Settings(CreatePairingKeyCodec());
+
+        internal static void ReloadValuesFromConfiguredPath()
+        {
+            Settings previous = Values;
+            Values = new Settings(CreatePairingKeyCodec());
+            previous?.DisposeWatcher();
+        }
 
         private static IPairingKeyCodec CreatePairingKeyCodec()
         {

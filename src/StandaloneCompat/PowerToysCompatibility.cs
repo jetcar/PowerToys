@@ -2,11 +2,13 @@
 // Licensed under the MIT license.
 
 using System;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Abstractions;
 using System.Reflection;
 using System.Text.Json;
+using System.Threading;
 
 namespace Microsoft.PowerToys.Settings.UI.Library
 {
@@ -87,8 +89,19 @@ namespace Microsoft.PowerToys.Settings.UI.Library
             File.Move(temporaryPath, path, true);
         }
 
-        public string GetSettingsFilePath(string moduleName = "", string fileName = "settings.json") =>
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "PowerToys", moduleName, fileName);
+        public string GetSettingsFilePath(string moduleName = "", string fileName = "settings.json")
+        {
+            string configuredRoot = Environment.GetEnvironmentVariable("MWB_USER_LOCAL_APP_DATA");
+            if (string.IsNullOrWhiteSpace(configuredRoot))
+            {
+                configuredRoot = Utilities.Helper.UserLocalAppDataPath;
+            }
+
+            string root = string.IsNullOrWhiteSpace(configuredRoot)
+                ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
+                : Path.GetFullPath(configuredRoot);
+            return Path.Combine(root, "Microsoft", "PowerToys", moduleName, fileName);
+        }
     }
 }
 
@@ -160,10 +173,109 @@ namespace ManagedCommon
 
     public static class Logger
     {
-        public static void InitializeLogger(string _) { }
-        public static void LogInfo(string message) => Debug.WriteLine(message);
-        public static void LogInfo(string message, string memberName, string sourceFilePath, int sourceLineNumber) { }
-        public static void LogError(string message) => Debug.WriteLine(message);
+        private static readonly object LogLock = new object();
+        private static readonly ConcurrentQueue<string> PendingLines = new ConcurrentQueue<string>();
+        private static readonly AutoResetEvent LogSignal = new AutoResetEvent(false);
+        private const int MaxPendingLines = 10000;
+        private static int pendingLineCount;
+        private static string logPath;
+
+        static Logger()
+        {
+            var writer = new Thread(WriteLoop)
+            {
+                IsBackground = true,
+                Name = "Mouse Without Borders log writer",
+            };
+            writer.Start();
+            AppDomain.CurrentDomain.ProcessExit += (_, _) => FlushPending();
+        }
+
+        public static void InitializeLogger(string _) => EnsureLogPath();
+        public static void LogInfo(string message) => Write("Info", message, string.Empty, string.Empty, 0);
+        public static void LogInfo(string message, string memberName, string sourceFilePath, int sourceLineNumber) => Write("Info", message, memberName, sourceFilePath, sourceLineNumber);
+        public static void LogError(string message) => Write("Error", message, string.Empty, string.Empty, 0);
+
+        private static void Write(string level, string message, string memberName, string sourceFilePath, int sourceLineNumber)
+        {
+            Debug.WriteLine(message);
+            string source = string.IsNullOrEmpty(sourceFilePath) ? string.Empty : Path.GetFileName(sourceFilePath);
+            string context = string.IsNullOrEmpty(memberName) ? string.Empty : $" [{source}:{memberName}:{sourceLineNumber}]";
+            while (Volatile.Read(ref pendingLineCount) >= MaxPendingLines && PendingLines.TryDequeue(out _))
+            {
+                Interlocked.Decrement(ref pendingLineCount);
+            }
+
+            PendingLines.Enqueue($"{DateTime.Now:O} [{level}]{context} {message}{Environment.NewLine}");
+            Interlocked.Increment(ref pendingLineCount);
+            LogSignal.Set();
+        }
+
+        private static void WriteLoop()
+        {
+            while (true)
+            {
+                LogSignal.WaitOne();
+                FlushPending();
+            }
+        }
+
+        private static void FlushPending()
+        {
+            if (PendingLines.IsEmpty)
+            {
+                return;
+            }
+
+            try
+            {
+                string path = EnsureLogPath();
+                lock (LogLock)
+                {
+                    using var writer = File.AppendText(path);
+                    while (PendingLines.TryDequeue(out string line))
+                    {
+                        Interlocked.Decrement(ref pendingLineCount);
+                        writer.Write(line);
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+            {
+                Debug.WriteLine(ex.Message);
+            }
+        }
+
+        private static string EnsureLogPath()
+        {
+            if (!string.IsNullOrEmpty(logPath))
+            {
+                return logPath;
+            }
+
+            lock (LogLock)
+            {
+                if (!string.IsNullOrEmpty(logPath))
+                {
+                    return logPath;
+                }
+
+                string root = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+                string directory = Path.Combine(root, "MouseWithoutBorders", "Logs");
+                try
+                {
+                    Directory.CreateDirectory(directory);
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MouseWithoutBorders", "Logs");
+                    Directory.CreateDirectory(directory);
+                }
+
+                logPath = Path.Combine(directory, $"MouseWithoutBorders-{Environment.ProcessId}.log");
+                return logPath;
+            }
+        }
     }
 }
 

@@ -7,7 +7,7 @@
     <SelfContained>true</SelfContained>
     <AssemblyName>PowerToys.MouseWithoutBordersService</AssemblyName>
     <RootNamespace>MouseWithoutBordersService</RootNamespace>
-    <Version>0.0.27</Version>
+    <Version>0.0.45</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationIcon>..\Logo.ico</ApplicationIcon>
     <NoWin32Manifest>true</NoWin32Manifest>

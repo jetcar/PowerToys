@@ -40,7 +40,7 @@ internal static class Clipboard
     private static readonly char[] NullSeparator = new char[] { '\0' };
 
     internal const uint BIG_CLIPBOARD_DATA_TIMEOUT = 30000;
-    private const uint MAX_CLIPBOARD_DATA_SIZE_CAN_BE_SENT_INSTANTLY_TCP = 1024 * 1024; // 1MB
+    private const uint MAX_CLIPBOARD_DATA_SIZE_CAN_BE_SENT_INSTANTLY_TCP = 4 * 1024;
     private const uint MAX_CLIPBOARD_FILE_SIZE_CAN_BE_SENT = 100 * 1024 * 1024; // 100MB
     private const int TEXT_HEADER_SIZE = 12;
     private const int DATA_SIZE = 48;

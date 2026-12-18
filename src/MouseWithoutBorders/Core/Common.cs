@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for more information.
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Drawing;
@@ -292,24 +293,22 @@ internal static class Common
         if (SocketMutex != null)
         {
             Logger.LogDebug("SOCKET MUTEX BEGIN WAIT.");
-            int waitTimeout = 60000; // TcpListener.Stop may take very long to complete for some reason.
-
-            int socketMutexBalance = int.MinValue;
+            int waitTimeout = 60000;
+            int balance = int.MinValue;
 
             bool acquireMutex = ExecuteAndTrace(
                 "Waiting for sockets to close",
                 () =>
                 {
-                    socketMutexBalance = Interlocked.Increment(ref Common.socketMutexBalance);
-                    _ = SocketMutex.WaitOne(waitTimeout); // The app now requires .Net 4.0. Note: .Net20RTM does not have the one-parameter version of the API.
+                    balance = Interlocked.Increment(ref socketMutexBalance);
+                    _ = SocketMutex.WaitOne(waitTimeout);
                 },
                 TimeSpan.FromSeconds(5));
 
-            // Took longer than expected.
             if (!acquireMutex)
             {
                 Process[] ps = Process.GetProcessesByName(Common.BinaryName);
-                Logger.TelemetryLogTrace($"Balance: {socketMutexBalance}, Active: {WinAPI.IsMyDesktopActive()}, Sid/Console: {Process.GetCurrentProcess().SessionId}/{NativeMethods.WTSGetActiveConsoleSessionId()}, Desktop/Input: {WinAPI.GetMyDesktop()}/{WinAPI.GetInputDesktop()}, count: {ps?.Length}.", SeverityLevel.Warning);
+                Logger.TelemetryLogTrace($"Balance: {balance}, Active: {WinAPI.IsMyDesktopActive()}, Sid/Console: {Process.GetCurrentProcess().SessionId}/{NativeMethods.WTSGetActiveConsoleSessionId()}, Desktop/Input: {WinAPI.GetMyDesktop()}/{WinAPI.GetInputDesktop()}, count: {ps?.Length}.", SeverityLevel.Warning);
             }
 
             Logger.LogDebug("SOCKET MUTEX ENDED.");
@@ -836,10 +835,7 @@ internal static class Common
                 package.Des = remoteMachineID = (ID)t.MachineId;
                 package.MachineName = MachineName;
 
-                _ = Sk.TcpSend(t, package);
-                t.EncryptedStream?.Flush();
-
-                return true;
+                return Sk.QueueSend(t, package);
             }
             catch (ExpectedSocketException)
             {
@@ -944,36 +940,65 @@ internal static class Common
 
                 bool updateClientSockets = false;
 
+                List<TcpSk> targets;
                 lock (sk.TcpSocketsLock)
                 {
-                    foreach (TcpSk t in sk.TcpSockets)
-                    {
-                        if (t != null && t.BackingSocket != null && (t.Status == SocketStatus.Connected || (t.Status == SocketStatus.Handshaking && includeHandShakingSockets)))
-                        {
-                            if (t.MachineId == (uint)data.Des || (data.Des == ID.ALL && t.MachineId != exceptDes && MachineStuff.InMachineMatrix(t.MachineName)))
-                            {
-                                try
-                                {
-                                    sk.TcpSend(t, data);
+                    targets = sk.TcpSockets
+                        .Where(t => t != null && t.BackingSocket != null &&
+                            (t.Status == SocketStatus.Connected || (t.Status == SocketStatus.Handshaking && includeHandShakingSockets)) &&
+                            (t.MachineId == (uint)data.Des || (data.Des == ID.ALL && t.MachineId != exceptDes && MachineStuff.InMachineMatrix(t.MachineName))))
+                        .ToList();
+                }
 
-                                    if (data.Des != ID.ALL)
-                                    {
-                                        connected = true;
-                                    }
-                                }
-                                catch (ExpectedSocketException)
-                                {
-                                    t.BackingSocket = null; // To be removed at CloseAnUnusedSocket()
-                                    updateClientSockets = true;
-                                }
-                                catch (Exception e)
-                                {
-                                    Logger.Log(e);
-                                    t.BackingSocket = null; // To be removed at CloseAnUnusedSocket()
-                                    updateClientSockets = true;
-                                }
-                            }
+                foreach (TcpSk t in targets)
+                {
+                    try
+                    {
+                        if (t.Status == SocketStatus.Handshaking && includeHandShakingSockets)
+                        {
+                            sk.TcpSend(t, data);
                         }
+                        else if (!sk.QueueSend(t, data))
+                        {
+                            updateClientSockets = true;
+                            continue;
+                        }
+
+                        if (data.Des != ID.ALL)
+                        {
+                            connected = true;
+                        }
+                    }
+                    catch (ExpectedSocketException)
+                    {
+                        Socket socket = t.BackingSocket;
+                        t.BackingSocket = null;
+                        try
+                        {
+                            socket?.Close();
+                        }
+                        catch (Exception closeException) when (closeException is SocketException or ObjectDisposedException)
+                        {
+                            Logger.Log(closeException.Message);
+                        }
+
+                        updateClientSockets = true;
+                    }
+                    catch (Exception e)
+                    {
+                        Logger.Log(e);
+                        Socket socket = t.BackingSocket;
+                        t.BackingSocket = null;
+                        try
+                        {
+                            socket?.Close();
+                        }
+                        catch (Exception closeException) when (closeException is SocketException or ObjectDisposedException)
+                        {
+                            Logger.Log(closeException.Message);
+                        }
+
+                        updateClientSockets = true;
                     }
                 }
 
@@ -1062,6 +1087,7 @@ internal static class Common
                     if (tobeRemoved != null)
                     {
                         _ = sk.TcpSockets.Remove(tobeRemoved);
+                        tobeRemoved.Dispose();
                     }
                 }
             }
@@ -1270,13 +1296,20 @@ internal static class Common
                 }
 
                 // Wait quietly for pairing setup instead of logging each automatic reopen.
-                Sk = !string.IsNullOrWhiteSpace(Encryption.MyKey)
-                    ? new SocketStuff(tcpPort, byUser)
-                    : null;
+                if (string.IsNullOrWhiteSpace(Encryption.MyKey))
+                {
+                    Logger.Log("Sockets were not opened because the pairing key is empty.");
+                    Sk = null;
+                }
+                else
+                {
+                    Sk = new SocketStuff(tcpPort, byUser);
+                }
             }
             catch (Exception e)
             {
                 Sk = null;
+                Logger.Log($"ReopenSockets failed: {e.GetType().Name}: {e.Message}");
                 Logger.Log(e);
             }
 

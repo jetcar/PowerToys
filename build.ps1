@@ -5,7 +5,7 @@ param(
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
 $payload = Join-Path $root "artifacts\app"
-$installer = Join-Path $root "artifacts\installer\MouseWithoutBordersSetup-0.0.27-standalone.msi"
+$installer = Join-Path $root "artifacts\installer\MouseWithoutBordersSetup-0.0.45-standalone.msi"
 
 New-Item -ItemType Directory -Path $payload -Force | Out-Null
 

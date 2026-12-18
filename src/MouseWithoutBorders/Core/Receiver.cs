@@ -3,6 +3,7 @@
 // See the LICENSE file in the project root for more information.
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Drawing;
@@ -36,6 +37,17 @@ internal static class Receiver
 #pragma warning restore SA1307
 
     private static long JustGotAKey { get; set; }
+
+    private static readonly ConcurrentDictionary<uint, HeldInputState> HeldInputs = new();
+
+    private sealed class HeldInputState
+    {
+        internal object Sync { get; } = new();
+
+        internal HashSet<int> Keys { get; } = new();
+
+        internal Dictionary<int, MOUSEDATA> MouseButtons { get; } = new();
+    }
 
     private static bool PreProcess(DATA package)
     {
@@ -110,7 +122,7 @@ internal static class Receiver
                         return;
                     }
 
-                    InputSimulation.SendKey(package.Kd);
+                    SendTrackedKeyboard(package.Src, package.Kd);
                 }
 
                 break;
@@ -174,12 +186,12 @@ internal static class Receiver
                             _ = NativeMethods.GetCursorPos(ref lastXY);
                             package.Md.X = lastXY.X * 65535 / Common.screenWidth;
                             package.Md.Y = lastXY.Y * 65535 / Common.screenHeight;
-                            _ = InputSimulation.SendMouse(package.Md);
+                            _ = SendTrackedMouse(package.Src, package.Md);
                         }
                     }
                     else
                     {
-                        _ = InputSimulation.SendMouse(package.Md);
+                        _ = SendTrackedMouse(package.Src, package.Md);
                         _ = NativeMethods.GetCursorPos(ref lastXY);
                     }
 
@@ -373,6 +385,7 @@ internal static class Receiver
                 Clipboard.HasSwitchedMachineSinceLastCopy = true;
                 Common.HideMouseCursor(true);
                 Helper.MainFormDotEx(false);
+                ReleaseHeldInput(package.Src);
                 InitAndCleanup.ReleaseAllKeys();
                 break;
 
@@ -389,6 +402,128 @@ internal static class Receiver
                     Logger.Log("Invalid package received!");
                     return;
                 }
+        }
+    }
+
+    private static void SendTrackedKeyboard(ID source, KEYBDDATA keyboard)
+    {
+        if (source == ID.NONE)
+        {
+            InputSimulation.SendKey(keyboard);
+            return;
+        }
+
+        HeldInputState state = HeldInputs.GetOrAdd((uint)source, _ => new HeldInputState());
+        lock (state.Sync)
+        {
+            if ((keyboard.dwFlags & (int)WM.LLKHF.UP) != 0)
+            {
+                state.Keys.Remove(keyboard.wVk);
+            }
+            else
+            {
+                state.Keys.Add(keyboard.wVk);
+            }
+
+            InputSimulation.SendKey(keyboard);
+        }
+    }
+
+    private static uint SendTrackedMouse(ID source, MOUSEDATA mouse)
+    {
+        if (source == ID.NONE || !TryGetMouseButtonState(mouse, out int buttonKey, out bool isDown, out MOUSEDATA release))
+        {
+            return InputSimulation.SendMouse(mouse);
+        }
+
+        HeldInputState state = HeldInputs.GetOrAdd((uint)source, _ => new HeldInputState());
+        lock (state.Sync)
+        {
+            if (isDown)
+            {
+                state.MouseButtons[buttonKey] = release;
+            }
+            else
+            {
+                state.MouseButtons.Remove(buttonKey);
+            }
+
+            return InputSimulation.SendMouse(mouse);
+        }
+    }
+
+    private static bool TryGetMouseButtonState(MOUSEDATA mouse, out int buttonKey, out bool isDown, out MOUSEDATA release)
+    {
+        buttonKey = 0;
+        isDown = false;
+        release = mouse;
+        switch (mouse.dwFlags)
+        {
+            case WM.WM_LBUTTONDOWN:
+            case WM.WM_LBUTTONDBLCLK:
+                buttonKey = 1;
+                isDown = true;
+                release.dwFlags = WM.WM_LBUTTONUP;
+                return true;
+            case WM.WM_LBUTTONUP:
+                buttonKey = 1;
+                return true;
+            case WM.WM_RBUTTONDOWN:
+            case WM.WM_RBUTTONDBLCLK:
+                buttonKey = 2;
+                isDown = true;
+                release.dwFlags = WM.WM_RBUTTONUP;
+                return true;
+            case WM.WM_RBUTTONUP:
+                buttonKey = 2;
+                return true;
+            case WM.WM_MBUTTONDOWN:
+            case WM.WM_MBUTTONDBLCLK:
+                buttonKey = 3;
+                isDown = true;
+                release.dwFlags = WM.WM_MBUTTONUP;
+                return true;
+            case WM.WM_MBUTTONUP:
+                buttonKey = 3;
+                return true;
+            case WM.WM_XBUTTONDOWN:
+                buttonKey = 0x10000 | (mouse.WheelDelta & 0xFFFF);
+                isDown = true;
+                release.dwFlags = WM.WM_XBUTTONUP;
+                return true;
+            case WM.WM_XBUTTONUP:
+                buttonKey = 0x10000 | (mouse.WheelDelta & 0xFFFF);
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    internal static void ReleaseHeldInput(ID source)
+    {
+        if (source == ID.NONE || !HeldInputs.TryGetValue((uint)source, out HeldInputState state))
+        {
+            return;
+        }
+
+        lock (state.Sync)
+        {
+            int[] keys = new int[state.Keys.Count];
+            state.Keys.CopyTo(keys);
+            MOUSEDATA[] mouseButtons = new MOUSEDATA[state.MouseButtons.Count];
+            state.MouseButtons.Values.CopyTo(mouseButtons, 0);
+            state.Keys.Clear();
+            state.MouseButtons.Clear();
+
+            foreach (int key in keys)
+            {
+                InputSimulation.SendKey(new KEYBDDATA { wVk = key, dwFlags = (int)WM.LLKHF.UP });
+            }
+
+            foreach (MOUSEDATA mouse in mouseButtons)
+            {
+                _ = InputSimulation.SendMouse(mouse);
+            }
         }
     }
 

@@ -18,7 +18,13 @@ namespace MouseWithoutBorders.Exceptions
         internal ExpectedSocketException(SocketException se)
             : base(se.Message)
         {
-            ShouldReconnect = se.ErrorCode == 10054;
+            ShouldReconnect = se.SocketErrorCode is
+                SocketError.ConnectionReset or
+                SocketError.ConnectionAborted or
+                SocketError.NetworkDown or
+                SocketError.NetworkReset or
+                SocketError.NotConnected or
+                SocketError.TimedOut;
         }
     }
 }

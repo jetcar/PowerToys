@@ -34,6 +34,7 @@ using System.Xml.Linq;
 using ManagedCommon;
 using Microsoft.PowerToys.Settings.UI.Library.Utilities;
 using Microsoft.PowerToys.Telemetry;
+using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
 using MouseWithoutBorders.Core;
 using Newtonsoft.Json;
@@ -73,28 +74,48 @@ namespace MouseWithoutBorders.Class
             }
 
             Thread.CurrentThread.Name = Application.ProductName + " main thread";
-            Common.BinaryName = Path.GetFileNameWithoutExtension(Application.ExecutablePath);
-
             WindowsIdentity currentUser = WindowsIdentity.GetCurrent();
             SecurityIdentifier currentUserSID = currentUser.User;
             SecurityIdentifier localSystemSID = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
-
             bool runningAsSystem = currentUserSID.Equals(localSystemSID);
+
+            string[] args = Environment.GetCommandLineArgs();
+            int desktopArgumentIndex = Array.FindIndex(args, argument =>
+                argument != null && (argument.Equals("default", StringComparison.OrdinalIgnoreCase) || argument.Equals("winlogon", StringComparison.OrdinalIgnoreCase)));
+            string firstArg = desktopArgumentIndex >= 0
+                ? args[desktopArgumentIndex].Trim()
+                : args.Length > 1 && args[1] != null ? args[1].Trim() : string.Empty;
+            string settingsRoot = desktopArgumentIndex >= 0 && desktopArgumentIndex + 1 < args.Length
+                ? args[desktopArgumentIndex + 1].Trim().Trim('"')
+                : string.Empty;
+            if (runningAsSystem)
+            {
+                try
+                {
+                    settingsRoot = GetInteractiveUserLocalAppDataPath(Process.GetCurrentProcess().SessionId);
+                }
+                catch (Exception e) when (e is Win32Exception or InvalidOperationException or IOException or SecurityException or UnauthorizedAccessException)
+                {
+                    Logger.Log($"Unable to resolve the interactive user's settings path: {e.Message}");
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(settingsRoot))
+            {
+                // Configure the interactive user's settings root before touching Common
+                // or any type that can initialize Setting.Values.
+                settingsRoot = Path.GetFullPath(settingsRoot);
+                SettingsHelper.UserLocalAppDataPath = settingsRoot;
+                Environment.SetEnvironmentVariable("MWB_USER_LOCAL_APP_DATA", settingsRoot);
+            }
+
+            Common.BinaryName = Path.GetFileNameWithoutExtension(Application.ExecutablePath);
             Common.RunWithNoAdminRight = !runningAsSystem;
+            Common.RunOnLogonDesktop = firstArg.Equals("winlogon", StringComparison.OrdinalIgnoreCase);
+            Setting.ReloadValuesFromConfiguredPath();
+            Logger.Log($"Settings path: {Microsoft.PowerToys.Settings.UI.Library.SettingsUtils.Default.GetSettingsFilePath("MouseWithoutBorders")}");
             try
             {
-                string[] args = Environment.GetCommandLineArgs();
-
-                string firstArg = string.Empty;
-                if (args.Length > 1 && args[1] != null)
-                {
-                    firstArg = args[1].Trim();
-                }
-
-                // The secure-desktop process shares the user's settings file but must remain read-only.
-                // Set its role before Settings can be initialized by any startup path.
-                Common.RunOnLogonDesktop = firstArg.Equals("winlogon", StringComparison.OrdinalIgnoreCase);
-
                 User = WindowsIdentity.GetCurrent().Name;
                 Logger.LogDebug("*** Started as " + User);
 
@@ -130,14 +151,6 @@ namespace MouseWithoutBorders.Class
                         ShowServiceModeErrorTooltip = true;
                         serviceMode = false;
                         Setting.Values.UseService = false;
-                    }
-                }
-
-                if (serviceMode || runningAsSystem)
-                {
-                    if (args.Length > 2)
-                    {
-                        SettingsHelper.UserLocalAppDataPath = Path.GetFullPath(args[2].Trim().Trim('"'));
                     }
                 }
 
@@ -616,6 +629,19 @@ namespace MouseWithoutBorders.Class
                     _ = NativeMethods.CloseHandle(userToken);
                 }
             }
+        }
+
+        internal static string GetInteractiveUserLocalAppDataPath(int sessionId)
+        {
+            SecurityIdentifier userSid = GetInteractiveSessionUserSid(sessionId);
+            using RegistryKey profileKey = Registry.LocalMachine.OpenSubKey($@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\{userSid.Value}");
+            string profilePath = profileKey?.GetValue("ProfileImagePath") as string;
+            if (string.IsNullOrWhiteSpace(profilePath))
+            {
+                throw new InvalidOperationException($"No profile path is registered for {userSid.Value}.");
+            }
+
+            return Path.Combine(Environment.ExpandEnvironmentVariables(profilePath), "AppData", "Local");
         }
 
         internal static void StartInputCallbackThread()

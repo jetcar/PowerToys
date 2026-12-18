@@ -2,11 +2,11 @@
   <Package
     Name="Mouse Without Borders"
     Manufacturer="Microsoft Corporation"
-    Version="0.0.27"
+    Version="0.0.45"
     UpgradeCode="B6E9F1B1-9F3B-4F56-9D20-7F7A2E9E2F02"
     Scope="perMachine">
 
-    <MajorUpgrade Schedule="afterInstallExecute" DowngradeErrorMessage="A newer version of Mouse Without Borders is already installed." />
+    <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="A newer version of Mouse Without Borders is already installed." />
     <MediaTemplate EmbedCab="yes" />
 
     <CustomAction Id="StopMouseWithoutBorders"
@@ -83,8 +83,7 @@
                       Type="ownProcess"
                       Start="demand"
                       ErrorControl="normal"
-                      Account="LocalSystem"
-                      Arguments="&quot;[LocalAppDataFolder].&quot;">
+                      Account="LocalSystem">
         <PermissionEx Sddl="D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)(A;;CR;;;AU)(A;;CCLCSWRPWPDTLOCRRC;;;PU)(A;;RPWPDTLO;;;AU)S:(AU;FA;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;WD)" />
       </ServiceInstall>
       <ServiceControl Id="ControlMouseWithoutBordersService"
